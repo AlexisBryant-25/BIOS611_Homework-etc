@@ -1,0 +1,227 @@
+---
+title: "BIOS 611 - R Evaluation and Miscellany"
+author: "Alexis Bryant"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+
+```{r, include = FALSE}
+options(tinytex.verbose = TRUE)
+```
+
+## 1
+We have often seen '-it' in invocations of Docker run. This kind of argument, where we have multiple letters after a single dash, is a convention which allows users to specify multiple short command line switches after a single dash. We could equivalently write '-i -t'. Consult the Docker documentation in whatever way you'd like and determine what '-i' and '-t' do. Look up the history of the abbreviation "tty" and give a very brief (2-3 sentences) about its history and age. Compare this to a rough estimate of the length of time we've been sure that the world is composed of atoms.
+
+
+`-i` keeps STDIN open so a user can interact with the container
+`-t` allocates a pseudo teletypewriter which basically invokes the terminal.
+
+TTY was originally referred to as teletypewriter used in the 20s and 30s and they were devices that let you type commands to a computer remotely so Unix systems adopted the term as a name for terminal devices.
+We as humans have known atoms existed since 1909 which is about the same time as the existence of teletypewriters.
+
+
+## 2
+Consider the R function 'local', used like so:
+
+```{r}
+```
+
+
+```{r}
+z <- local({
+  x<-10;
+  y<-15;
+  x+y;
+})
+```
+
+
+```{r}
+```
+
+Read the documentation on this function. Explain the difference between the above and this:
+
+```{r}
+z <- {
+  x <- 10;
+  y <- 15;
+  x + y;
+}
+```
+
+The local function creates a temporary environment and isolates the variables so after z is assigned the x and y variables disappear. The second function is using a global environment so x and y remain defined in the environment.
+
+
+## 3
+Consider:
+
+
+```{r}
+list_of_functions <- list();
+for(i in 1:10){
+  list_of_functions <- c(list_of_functions, function() i);
+}
+for(f in list_of_functions){
+  print(f());
+}
+```
+
+Does the result surprise you? Why or why not? If the result surprised you, explain how to modify the code above such that it does what you expected it to do. If it didn't surprise you, modify it so that it does?!
+
+Yes, I was surprised. I was expecting it to print out 1-10 but R uses lexical scoping so each function stops over the same i, which would end in 10. To modify it to print out 1-10 like I was expecting I would force the evaluation using local in the loop like this:
+
+
+```{r}
+list_of_functions <- list()
+for (i in 1:10){
+  list_of_functions[[i]] <- local({
+    j <- i
+    function() j
+  })
+}
+for(f in list_of_functions){
+  print(f())
+}
+```
+
+
+## 4
+When we define a function and when we write a for loop we can use a "{}" block to indicate the body of either type of expression. The code inside two blocks can be identical but they nevertheless mean different things. Explain the difference.
+
+
+In a loop function "{}" defines a body, which is evaluated in its own environment. If it were used by itself it just groups expressions and runs in its current environment.The block inside a function creates temporary variables while using the block outside affects the global environment.
+
+
+## 5
+Implement a function called "with_list" which accepts a list with named values and an expression which should be evaluated in an environment where the named values inside of the list can be referred to as regular variables. That is, it should work like this:
+
+q <- 7
+with_list(list(x=10,y=100),{
+  x + y + q
+})
+ x and y should be undefined here
+
+ Do your best to explain how your implementation works. test it to make sure it does.
+```{r}
+with_list <- function(lst, expr){
+  e <- as.environment(lst)    
+  parent.env(e) <- parent.frame() 
+  eval(substitute(expr), envir = e)
+}
+
+q <- 7
+with_list(list(x=10,y=100), {
+  x + y + q
+})
+
+```
+ So, "as.environment(lst) converts the named list into an environment where x and y become regular variables to reference. "parent.env(e) <- parent.frame()" makes sure that if a variable was referenced and it is not in list like the variable q, R would look in the main environment. "substitute(expr)" captures the expression without evaluating it right away, so x and y get resolved later in the "made" environment, not outside of it. "eval(..., envir = e)" evaluates the captured expression in the environment e and that allows it to directly use the list elements as if they were variables
+ 
+Test:
+```{r}
+# Works with different lists
+with_list(list(a=2, b=3), { a * b })   
+with_list(list(name="Alexis", course="BIOS611"), { paste(name, course) })
+
+exists("a")   
+exists("b")   
+
+```
+This confirms that with_list does not hold on to defined variables into the global environment.
+ 
+ ## 6
+Consider:
+```{r}
+`%mid%` <- function(a,b) (a + b)/2;
+z <- c(1,2,3) %mid% c(9,9,9)
+z
+```
+What rule do we need to have in our mental model of R to make this work? Why did we have to put `%mid%` in backticks when we defined it? What should z be?
+
+
+
+
+The rule is that any function that is between 2 % signs would be used as an infix operator. So %mid% <- function(a,b)  is the same as a %mid b. It takes on the two arguments as normal. %mid% needed to be in backticks because when defining it, %mid% by itself is not a valid variable name and the backticks let you bind a function to a symbol with special characters. The output for z be 5, 5.5, 6. Z uses the function %mid% and iterates over the concatenated lists for a and b.
+
+
+## 7 
+We use a variety of package managers in this class. Briefly describe (a few sentences should suffice) each of the following:
+
+  1. apt - apt (advanced package tool) is a Linux system package manager for Ubuntu/Debian. It installs system packages like compilers, libraries and other tools and is system-wide. \
+  2. pip - pip is python's package manager for python libraries. It is responsible for installing things like matplotlib, numpy, and pandas. Is for python only. \
+  3. install.packages - A built in R function that installs packages from CRAN and other repositories. It downloads, compiles, and installs R libraries into your local R environment. Is for R only \
+  
+  
+  
+## 8 (OPTIONAL)
+For the next problem, you will probably want to be able to examine the manual pages for common Linux commands. But when we run:
+
+man ls
+
+In our Rstudio Docker container, we see the following:
+
+This system has been minimized by removing packages and content that are
+not required on a system that users do not log into.
+
+To restore this content, including manpages, you can run the 'unminimize'
+command. You will still need to ensure the 'man-db' package is installed.
+
+Create a Dockerfile based on `rocker/rstudio` or `rocker/verse` that meet these requirements.
+
+Hint: Here is how to use Ubuntu's package manager to install something "the right way" in a Docker file:
+
+RUN apt update && apt install -y <package-name> && rm -rf /var/lib/apt/lists/*
+
+Hint: `unminimize` requires user interaction when your run it (it asks if you actually want to do what the script does and wants you to type "y"). We can't interact with programs in Docker build step, but we can use the utility "yes" to generate a 'yes' for us and pipe it into `unminimize`
+
+
+
+I used podman for this and created a containerfile with the text above.
+
+
+
+## 9 (OPTIONAL)
+Write a bash script to compare the "man" pages for the following three commands: \
+  1. man \
+  2. ls \
+  3. find \
+  
+The script should print out three lines, each with the command name, followed by the number of lines in the man page for that command. The lines should be in order by line count, descending.
+
+Pro tips:
+- You can redirect the output of a command to a file with `` > ``, e.g., `echo hi > ./some-file`. But this always deleted the file before writing the input to it. Use ``>>`` to append to the file (add content to the end).
+- Feel free to google stuff.
+- You will need to use the shell expansion, `echo`, `man`, `wc` (word count), and the utility `sort`. By default, `sort` used lexical sorting on the whole line, but you can use the `-g` switch to enable numerical sorting, the `-k` switch to select a column (by number), the `-r` switch to sort descending, and the `-t` switch to select the delimiter, which is, in out case, a comma.
+
+```{bash}
+echo man $(man man | wc) > output.txt
+echo ls $(man ls | wc) >> output.txt
+echo find $(man find | wc) >> output.txt
+cat output.txt | sort -n -r -k 2 
+```
+Output would be : \
+rstudio@27b67f3ae4c0:~$ bash Myscript.sh \
+find 1455 11869 86548 \
+man 600 4775 35212 \
+ls 232 969 8217 \
+
+
+
+## 10
+Create your project. \
+This means: \
+1. Pick a folder somewhere \
+2. Add a README.md that says "Hi, this is my 611 Data Science Project. More to come." in that directory. \
+3. Put the Dockerfile you created above into the directory. \
+4. Open up your terminal of choice \
+  cd <your folder> \
+  git init \
+  git ass -A: / \
+  git commit -m "First commit." \
+5. Go to github, sign uo, create a new repository. Follow the instructions for associating that repository with the one in your folder. \
+6. Give us a line to the github page for your repo \
+
+Github page: https://github.com/AlexisBryant-25/bios611-project.git
+
+
+
