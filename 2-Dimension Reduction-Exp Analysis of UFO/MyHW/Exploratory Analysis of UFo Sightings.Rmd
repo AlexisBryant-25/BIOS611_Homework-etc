@@ -1,0 +1,166 @@
+---
+title: 'Dimension Reduction: Exploratory Analysis of NUFORC UFO Sightings'
+author: "Alexis Bryant"
+date: "`r Sys.Date()`"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+```
+
+##Task 1 - Build the Shape Table
+
+Load dataset and filter to only USA
+```{r}
+
+ufo <- read_csv("nuforc_sightings.csv")
+
+ufo_us <- ufo %>%
+  filter(country == "USA", !is.na(state))
+```
+
+Clean and standardize shape column
+```{r}
+ufo_us <- ufo_us %>%
+  mutate(shape = str_to_lower(shape),
+         shape = str_trim(shape),
+         shape = case_when(
+           shape %in% c("", "unknown", "other") ~ NA_character_,
+           TRUE ~ shape
+         ))
+```
+
+Build shape table
+```{r}
+shape_table <- ufo_us %>%
+  filter(!is.na(shape)) %>%
+  count(state, shape) %>%
+  pivot_wider(names_from = shape, values_from = n, values_fill = 0)
+
+n_shapes <- ncol(shape_table) - 1
+circle_max <- ufo_us %>%
+  filter(shape == "circle") %>%
+  count(state) %>%
+  arrange(desc(n)) %>%
+  slice(1)
+```
+
+How many different known shapes are in the dataset (excluding “Other” or “Unknown”)? Which state has the
+most sightings of the “Circle” shape?
+
+#### There are n_shapes distinct UFO Shapes (excluding "other/unkown"). The state with the most circle-shaped sightings is circle_max$state.
+
+## Task 2 - PCS on the Shape Table
+
+Convert counts to proportions per state
+```{r}
+shape_matrix <- shape_table %>%
+  column_to_rownames("state") %>%
+  as.matrix()
+shape_prop <- shape_matrix / rowSums(shape_matrix)
+```
+
+Can the variety of UFO sightings be boiled down to a few key patterns?
+
+####
+
+Run PCA
+```{r}
+pca_shapes <- prcomp(shape_prop, scale. = FALSE)
+```
+
+Make Scree plot, PC1 vs. PC2 scatterplot
+```{r}
+plot(pca_shapes, type = "l", main = "Scree Plot of Shape PCA")
+autoplot(pca_shapes, data = shape_table, x = 1, y = 2, label = TRUE)
+rotation <- pca_sahpes$rotation[,1:2]
+rotation
+```
+
+What do you find?
+Interpret whether you see regional clusters
+or outliers.
+Examine the first two columns of the PCA rotation (the loadings matrix) and explain which shapes
+contribute the most to PC1 and PC2.
+
+
+## Task 3 - Clean and Tokenize the Summaries
+
+Clean
+```{r}
+library(tidytext)
+library(stopwords)
+
+
+summaries <- ufo_us %>%
+  mutate(summary_clean = summary %>%
+           str_to_lower() %>%
+           str_replace_all("[^\\x01-\\x7F]", "") %>%
+           str_squish())
+```
+
+Tokenize and remove stopwords
+```{r}
+tokens <- summaries %>%
+  unnest_tokens(word, summary_clean)
+
+
+word_counts <- tokens %>%
+  count(word, sort = TRUE)
+
+
+tokens_clean <- tokens %>%
+  filter(!word %in% stopwords("en"), str_length(word) >= 3)
+
+word_counts_clean <- tokens_clean %>%
+  count(word, sort = TRUE) %>%
+  slice_max(n, 20)
+
+
+```
+
+Plot Histogram
+```{r}
+ggplot(word_counts_clean, aes(x = reorder(word, n), y = n)) +
+  geom_col() + coord_flip() +
+  labs(title = "Most Frequent Words in UFO Reports (after stopword removal)")
+```
+
+
+What do you observe in this initial output? Do the most frequent words give you any immediate insight, or are
+they mostly common, generic English words?
+After stopword removal, which words feel most characteristic of these reports?
+
+
+##Task 4 - Build the Keyword Table and repeat PCA
+
+Take top 100 most frequent words after cleaning
+```{r}
+top_vocab <- word_counts_clean %>%
+  slice_max(n, 100) %>%
+  pull(word)
+```
+
+Build state x word frequency table
+```{r}
+word_table <- tokens_clean %>%
+  filter(word %in% top_vocab) %>%
+  count(state, word) %>%
+  pivot_wider(names_from = word, values_from = n, values_fill = 0)
+```
+
+Run PCA again
+```{r}
+word_matrix <- word_table %>%
+  column_to_rownames("state") %>%
+  as.matrix()
+pca_words <- prcomp(word_matrix / rowSums(word_matrix))
+```
+
+Plot and compare to shape PCA
+```{r}
+autoplot(pca_words, data = word_table, x = 1, y = 2, label = TRUE)
+```
+
